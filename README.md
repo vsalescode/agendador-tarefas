@@ -24,7 +24,13 @@ cd agendador-tarefas
 .\gradlew.bat bootRun
 ```
 
-A configuração fica em `src/main/resources/application.properties`: o MongoDB em `mongodb://localhost:27017/db_agendador` e o serviço de usuário em `usuario.url`. O serviço sobe na porta `8081`.
+O serviço sobe na porta `8081`. A configuração vem de variáveis de ambiente, com valores padrão para rodar localmente:
+
+| Variável | Padrão | Uso |
+|---|---|---|
+| `MONGODB_URI` | `mongodb://localhost:27017/db_agendador` | Conexão com o MongoDB |
+| `USUARIO_URL` | `localhost:8080` | Endereço do serviço de usuário |
+| `JWT_SECRET` | chave de desenvolvimento | Valida os tokens. Precisa ser igual à do serviço de usuário |
 
 ## Uso
 
@@ -63,4 +69,3 @@ Ainda não há testes automatizados. O CI no GitHub Actions compila o projeto em
 
 - Testes automatizados
 - As rotas por `id` ainda não conferem se a tarefa pertence ao usuário do token
-- Configuração por variáveis de ambiente
