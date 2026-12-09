@@ -1,169 +1,66 @@
-# 🟠 Serviço de Tarefas (Core Service)
+# Agendador de Tarefas: serviço de tarefas
 
-O **"Coração" do negócio**.\
-Responsável pela persistência, gerenciamento de estado e regras de
-negócio das tarefas agendadas, utilizando a flexibilidade de um banco
-NoSQL.
+Microsserviço que guarda as tarefas do [Agendador de Tarefas](https://github.com/vsalescode/bff-agendador-tarefas) no MongoDB. Cada tarefa pertence ao usuário do token JWT e tem um status de notificação, usado pelo job do BFF para saber o que ainda precisa ser avisado.
 
-------------------------------------------------------------------------
+## Funcionalidades
 
-## 🚀 Visão Geral
+- CRUD de tarefas do usuário autenticado
+- Busca de tarefas `PENDENTE` com evento dentro de um período, usada pelo job de notificações
+- Status da notificação: `PENDENTE`, `NOTIFICADO` e `CANCELADO`
+- Data de criação e e-mail do dono preenchidos pelo serviço a partir do token
+- Validação do token consultando o [serviço de usuário](https://github.com/vsalescode/usuario) com OpenFeign
 
-Este microsserviço é o centro de armazenamento de dados do sistema.\
-Ele recebe comandos do BFF e armazena as tarefas em um banco de dados
-**MongoDB**.
+## Tecnologias
 
-Diferente do serviço de Usuário (relacional), este serviço foi projetado
-para ser:
+Java 17, Spring Boot 4, Spring Data MongoDB, Spring Security, Spring Cloud OpenFeign, MapStruct, JJWT, Lombok e Gradle.
 
--   Performático em leitura e escrita
--   Eficiente em consultas por intervalo de tempo
--   Escalável para suportar alto volume de eventos
+## Rodando localmente
 
-Essencial para o funcionamento do sistema de agendamento automático.
+Pré-requisitos: Java 17, MongoDB local e o serviço de usuário no ar na porta `8080`.
 
-------------------------------------------------------------------------
-
-## ✅ Principais Responsabilidades
-
--   🍃 **Persistência NoSQL:** Armazenamento escalável e schemaless
--   ⏱️ **Consultas Temporais:** Busca otimizada por intervalo de datas
--   🔐 **Validação de Token:** Verificação de JWT nas requisições
--   🔄 **Ciclo de Vida:** Controle de status (PENDENTE → NOTIFICADO →
-    CANCELADO)
-
-------------------------------------------------------------------------
-
-## 🛠️ Tecnologias Utilizadas
-
--   Java 17
--   Spring Boot 3
--   MongoDB
--   Spring Data MongoDB
--   Spring Cloud OpenFeign
--   MapStruct
--   Lombok
-
-------------------------------------------------------------------------
-
-## ⚙️ Configuração (MongoDB)
-
-O serviço roda na porta **8081**.
-
-Arquivo:
-
-    src/main/resources/application.properties
-
-### Exemplo de Configuração
-
-``` properties
-spring.application.name=agendador-tarefas
-server.port=8081
-
-# MongoDB
-spring.data.mongodb.uri=mongodb://localhost:27017/db_agendador
-
-# Integração com Serviço de Usuário
-usuario.url=http://localhost:8080
+```powershell
+git clone https://github.com/vsalescode/agendador-tarefas.git
+cd agendador-tarefas
+.\gradlew.bat bootRun
 ```
 
-> Certifique-se de que o MongoDB está rodando na porta padrão 27017.
+A configuração fica em `src/main/resources/application.properties`: o MongoDB em `mongodb://localhost:27017/db_agendador` e o serviço de usuário em `usuario.url`. O serviço sobe na porta `8081`.
 
-------------------------------------------------------------------------
+## Uso
 
-## 🔌 Endpoints
+Todas as rotas exigem o cabeçalho `Authorization: Bearer <token>` emitido pelo serviço de usuário.
 
-### 📌 Gerenciamento de Tarefas
+| Método | Rota | Descrição |
+|---|---|---|
+| `POST` | `/tarefas` | Cria uma tarefa para o usuário do token |
+| `GET` | `/tarefas` | Lista as tarefas do usuário do token |
+| `GET` | `/tarefas/eventos?dataInicial=&dataFinal=` | Lista tarefas pendentes no período (ISO 8601) |
+| `PUT` | `/tarefas?id=` | Atualiza uma tarefa |
+| `PATCH` | `/tarefas?id=&status=` | Altera o status da notificação |
+| `DELETE` | `/tarefas?id=` | Remove uma tarefa |
 
-  Método   Rota         Descrição
-  -------- ------------ --------------------------
-  POST     `/tarefas`   Cria nova tarefa
-  GET      `/tarefas`   Lista tarefas do usuário
-  PUT      `/tarefas`   Atualiza tarefa
-  DELETE   `/tarefas`   Remove tarefa
+Exemplo de criação:
 
-------------------------------------------------------------------------
-
-### ⚙️ Endpoints de Automação (Uso Interno)
-
-  Método   Rota                 Descrição
-  -------- -------------------- --------------------------------------
-  GET      `/tarefas/eventos`   Busca tarefas por intervalo de tempo
-  PATCH    `/tarefas`           Atualiza apenas o status
-
-------------------------------------------------------------------------
-
-## 🍃 Modelo de Dados (MongoDB)
-
-Coleção: **tarefa**
-
-### Exemplo de Documento
-
-``` json
-{
-  "_id": "65b2f8a1e4b0a1b2c3d4e5f6",
-  "nomeTarefa": "Dentista",
-  "descricao": "Consulta de rotina com Dr. Silva",
-  "emailUsuario": "usuario@exemplo.com",
-  "dataCriacao": "2024-01-25T10:00:00",
-  "dataEvento": "2024-01-30T14:30:00",
-  "dataAlteracao": null,
-  "statusNotificacaoEnum": "PENDENTE"
-}
+```powershell
+Invoke-RestMethod -Method Post http://localhost:8081/tarefas `
+  -Headers @{ Authorization = $token } -ContentType 'application/json' `
+  -Body '{ "nomeTarefa": "Reunião", "descricao": "Revisar sprint", "dataEvento": "20-12-2026 14:30:00" }'
 ```
 
-------------------------------------------------------------------------
+No corpo das requisições e respostas, as datas usam o formato `dd-MM-yyyy HH:mm:ss`.
 
-## 🔎 Consulta Estratégica no Repositório
+## Testes
 
-Método otimizado para o Cron Job:
+Ainda não há testes automatizados. O CI no GitHub Actions compila o projeto em cada pull request para a `master`.
 
-``` java
-List<TarefasEntity> findByDataEventoBetweenAndStatusNotificacaoEnum(
-    LocalDateTime dataInicial, 
-    LocalDateTime dataFinal, 
-    StatusNotificacaoEnum status
-);
-```
+## Decisões de projeto
 
-Essa consulta permite buscar tarefas pendentes dentro de um intervalo
-específico de tempo.
+- **MongoDB para tarefas:** cada tarefa é um documento independente, sem relacionamentos, o que combina com um banco de documentos.
+- **Usuário dono da tarefa vem do token:** o e-mail é extraído do JWT, então um usuário não consegue criar tarefa em nome de outro.
+- **MapStruct:** a conversão entre DTO e entidade é gerada em tempo de compilação, sem reflexão.
 
-------------------------------------------------------------------------
+## Limitações e próximos passos
 
-## 🔐 Segurança
-
-O serviço implementa um **Filtro JWT (JwtRequestFilter)**:
-
-1.  Intercepta requisições
-2.  Extrai token Bearer do header
-3.  Valida assinatura
-4.  Recupera e-mail do usuário
-
-Opcionalmente, pode validar a existência do usuário via **Feign
-(UsuarioClient)** antes de processar a operação.
-
-------------------------------------------------------------------------
-
-## ▶️ Como Executar
-
-1.  Suba o MongoDB
-2.  (Opcional) Suba o Serviço de Usuário (8080) para validação híbrida
-3.  Execute:
-
-``` bash
-mvn spring-boot:run
-```
-
-Disponível em:
-
-    http://localhost:8081
-
-------------------------------------------------------------------------
-
-## 👨‍💻 Autor
-
-Desenvolvido por **João Victor**
-
-🔗 [LinkedIn](https://www.linkedin.com/in/vsalescode/)
-🌐 [Portfólio](https://portfolio-vsalescode.vercel.app/)
+- Testes automatizados
+- As rotas por `id` ainda não conferem se a tarefa pertence ao usuário do token
+- Configuração por variáveis de ambiente
